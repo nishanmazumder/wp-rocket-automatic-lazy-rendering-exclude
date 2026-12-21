@@ -1,12 +1,12 @@
 <?php
 /**
  * Plugin Name: WP Rocket | Dynamic Popup Compatibility
- * Description: Prevents WP Rocket Automatic Lazy Rendering and Remove Unused CSS from breaking Popup Builder and Fancybox video popups.
+ * Description: Protects bti enquiry forms, Popup Slider, Popup Builder, Fancybox and hero video styles during WP Rocket optimization.
  * Author:      Nishan
  * Author URI:  https://wp-rocket.me/
  * License:     GNU General Public License v2 or later
  * License URI: https://www.gnu.org/licenses/gpl-2.0.html
- * Version:     1.2.3
+ * Version:     1.2.5
  */
 
 namespace WP_Rocket\Helpers\alr_exclude;
@@ -57,8 +57,7 @@ add_filter(
 );
 
 /**
- * Safelist Fancybox's dynamically generated CSS selectors from
- * WP Rocket Remove Unused CSS.
+ * Safelist the theme's Schedule a Visit popup and Fancybox selectors.
  *
  * Fancybox creates classes such as "has-youtube" only after a
  * video popup is opened. These classes are not present during
@@ -72,6 +71,9 @@ function bti_rucss_safelist( $safelist ) {
 	if ( ! is_array( $safelist ) ) {
 		$safelist = array();
 	}
+
+	// The theme adds .is-open after a click and moves the dialog on phones.
+	$safelist[] = '(.*).nm-schedule-popup(.*)';
 
 	/*
 	 * Retain Fancybox's complete stylesheet.
@@ -104,6 +106,56 @@ add_filter(
 	20,
 	1
 );
+
+/**
+ * Keep the original popup styles in the HTML. Safelisting alone still
+ * replaces the stylesheet with a snapshot taken before the popup opens.
+ * Register these filters on every request, including background CSS jobs.
+ */
+function bti_popup_css_exclusions( $exclusions ) {
+	$exclusions = is_array( $exclusions ) ? $exclusions : array();
+
+	// Both enquiry shortcodes print their responsive CSS inside the page.
+	$inline_ids = array(
+		'bti-dynamic-popup-compatibility',
+		'bti-bashundhara-shortcode-styles',
+		'bti-msf-engine-styles',
+		'bti-intl-tel-input-inline-css',
+	);
+	$link_ids = array( 'bti-popup-slider-css', 'bti-intl-tel-input-css' );
+
+	switch ( current_filter() ) {
+		case 'rocket_exclude_css':
+			// Minification matches a regular expression against the full URL path.
+			$exclusions[] = '(.*)/bti-youtube-slider/assets/popup-slider\.css';
+			break;
+
+		case 'rocket_rucss_external_exclusions':
+			// The phone stylesheet keeps its WordPress ID on CDN and cache URLs.
+			$exclusions[] = '/bti-youtube-slider/assets/popup-slider.css';
+			$exclusions   = array_merge( $exclusions, $link_ids );
+			break;
+
+		case 'rocket_rucss_inline_atts_exclusions':
+			$exclusions = array_merge( $exclusions, $inline_ids );
+			break;
+
+		case 'rocket_rucss_skip_styles_with_attr':
+			// Only skip sources preserved above. The generator matches exact attributes.
+			foreach ( array_merge( $link_ids, $inline_ids ) as $id ) {
+				$exclusions[] = 'id="' . $id . '"';
+				$exclusions[] = "id='" . $id . "'";
+			}
+			break;
+	}
+
+	return array_values( array_unique( $exclusions ) );
+}
+
+add_filter( 'rocket_exclude_css', __NAMESPACE__ . '\\bti_popup_css_exclusions' );
+add_filter( 'rocket_rucss_external_exclusions', __NAMESPACE__ . '\\bti_popup_css_exclusions' );
+add_filter( 'rocket_rucss_inline_atts_exclusions', __NAMESPACE__ . '\\bti_popup_css_exclusions' );
+add_filter( 'rocket_rucss_skip_styles_with_attr', __NAMESPACE__ . '\\bti_popup_css_exclusions' );
 
 /**
  * Add fallback CSS for Popup Builder and Fancybox videos.
